@@ -1,0 +1,301 @@
+// VLApp — esquema PostgreSQL
+// Pegar en https://dbdiagram.io/d para visualizar el diagrama
+
+Project VLApp {
+  database_type: 'PostgreSQL'
+  Note: 'Backend Viajes Lili — usuarios, paquetes, reservas y pagos'
+}
+
+// ─── Catálogos ───────────────────────────────────────────────────────────────
+
+Table currencies {
+  id uuid [pk, default: `gen_random_uuid()`]
+  code varchar(3) [unique, not null, note: 'ISO 4217: MXN, USD, EUR']
+  name varchar(100) [not null]
+  symbol varchar(10) [not null]
+  decimal_places smallint [not null, default: 2]
+  active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+
+  Note: 'Catálogo de monedas para pagos'
+}
+
+Table payment_statuses {
+  id int [pk, increment]
+  name varchar(50) [unique, not null]
+  description varchar(255)
+
+  Note: 'PENDING | PROCESSING | PAID | REJECTED | CANCELLED | REFUNDED | EXPIRED'
+}
+
+// ─── Usuarios ────────────────────────────────────────────────────────────────
+
+Table users {
+  id uuid [pk, default: `gen_random_uuid()`]
+  full_name varchar(255) [not null]
+  email varchar(255) [unique, not null]
+  password_hash text
+  auth_provider varchar(50) [not null, default: 'email', note: 'email | google | microsoft | apple']
+  provider_id varchar(255)
+  is_email_private boolean [not null, default: false]
+  email_verified boolean [not null, default: false]
+  accepts_cookies boolean [not null, default: false]
+  membership_points int [not null, default: 0]
+  accepts_terms boolean [not null, default: false]
+  terms_accepted_at timestamptz
+  registered_at timestamptz [not null, default: `now()`]
+  last_access_at timestamptz
+  active boolean [not null, default: true]
+
+  Note: 'Cuentas de acceso. Sesiones en Redis (no en BD).'
+}
+
+Table user_profiles {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [unique, not null, ref: > users.id]
+  phone varchar(50)
+  birth_date date
+  nationality varchar(100)
+  passport varchar(100)
+  address text
+  city varchar(100)
+  state varchar(100)
+  country varchar(100)
+  postal_code varchar(20)
+  profile_photo_url text
+  profile_complete boolean [not null, default: false]
+  updated_at timestamptz [not null, default: `now()`]
+  longitude varchar(50)
+  latitude varchar(50)
+  altitude varchar(50)
+  location_precision varchar(50)
+  location_accuracy varchar(50)
+  altitude_accuracy varchar(50)
+  heading varchar(50)
+  speed varchar(50)
+  location_timestamp timestamptz
+  location_provider varchar(100)
+
+  Note: 'Datos personales del viajero (1:1 con users)'
+}
+
+// ─── Paquetes turísticos ─────────────────────────────────────────────────────
+
+Table packages {
+  id uuid [pk, default: `gen_random_uuid()`]
+  name varchar(255) [not null]
+  destination varchar(255) [not null]
+  country varchar(100) [not null]
+  description text
+  days int [not null, default: 1]
+  nights int [not null, default: 0]
+  original_price decimal(12,2)
+  current_price decimal(12,2) [not null]
+  rating decimal(3,2) [default: 0, note: 'Promedio de package_reviews']
+  is_promotional boolean [not null, default: false]
+  expires_at timestamptz [note: 'Requerido si is_promotional = true']
+  active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+
+  Note: 'Paquetes regulares y promocionales en una sola tabla'
+}
+
+Table package_images {
+  id uuid [pk, default: `gen_random_uuid()`]
+  package_id uuid [not null, ref: > packages.id]
+  image_url text [not null, note: 'URL pública (S3 o externa)']
+  object_key text [note: 'Clave en S3 para borrado']
+  sort_order int [not null, default: 0]
+}
+
+Table package_inclusions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  package_id uuid [not null, ref: > packages.id]
+  description varchar(500) [not null]
+}
+
+Table package_requirements {
+  id uuid [pk, default: `gen_random_uuid()`]
+  package_id uuid [not null, ref: > packages.id]
+  description varchar(500) [not null]
+}
+
+Table package_clauses {
+  id uuid [pk, default: `gen_random_uuid()`]
+  package_id uuid [not null, ref: > packages.id]
+  title varchar(255) [not null]
+  description text [not null]
+  sort_order int [not null, default: 0]
+}
+
+Table package_itinerary {
+  id uuid [pk, default: `gen_random_uuid()`]
+  package_id uuid [not null, ref: > packages.id]
+  day_number int [not null]
+  title varchar(255) [not null]
+  description text
+
+  indexes {
+    (package_id, day_number) [unique]
+  }
+}
+
+Table package_reviews {
+  id uuid [pk, default: `gen_random_uuid()`]
+  package_id uuid [not null, ref: > packages.id]
+  user_id uuid [not null, ref: > users.id]
+  rating int [not null, note: '1–5']
+  comment text
+  reviewed_at timestamptz [not null, default: `now()`]
+}
+
+Table package_hotels {
+  id uuid [pk, default: `gen_random_uuid()`]
+  package_id uuid [not null, ref: > packages.id]
+  hotel_name varchar(255) [not null]
+  star_rating int [note: '1–5']
+  meal_plan varchar(100)
+  zone varchar(255)
+  description text
+}
+
+Table hotel_amenities {
+  id uuid [pk, default: `gen_random_uuid()`]
+  hotel_id uuid [not null, ref: > package_hotels.id]
+  name varchar(255) [not null]
+}
+
+// ─── Reservas ────────────────────────────────────────────────────────────────
+
+Table bookings {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > users.id]
+  package_id uuid [not null, ref: > packages.id]
+  booking_code varchar(50) [unique, not null]
+  departure_date date [not null]
+  return_date date [not null]
+  adults int [not null, default: 1]
+  children int [not null, default: 0]
+  infants int [not null, default: 0]
+  total_amount decimal(12,2) [not null]
+  status varchar(50) [not null, default: 'pending']
+  booked_at timestamptz [not null, default: `now()`]
+}
+
+Table booking_itinerary {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, ref: > bookings.id]
+  package_itinerary_id uuid [not null, ref: > package_itinerary.id]
+  status varchar(50) [not null, default: 'scheduled']
+  starts_at timestamptz
+  ends_at timestamptz
+  meeting_point text
+  notes text
+  voucher_url text
+}
+
+Table booking_travelers {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, ref: > bookings.id]
+  full_name varchar(255) [not null]
+  first_name varchar(100)
+  middle_name varchar(100)
+  last_name varchar(100)
+  maternal_last_name varchar(100)
+  birth_date date
+  nationality varchar(100)
+  passport varchar(100)
+  age int
+  visa varchar(100)
+  traveler_type varchar(50) [not null, default: 'adult']
+}
+
+Table flight_tickets {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, ref: > bookings.id]
+  airline varchar(100) [not null]
+  flight_number varchar(50) [not null]
+  flight_booking_code varchar(100)
+  origin varchar(100) [not null]
+  destination varchar(100) [not null]
+  departure_at timestamptz [not null]
+  arrival_at timestamptz [not null]
+  seat varchar(20)
+}
+
+Table flight_ticket_layovers {
+  id uuid [pk, default: `gen_random_uuid()`]
+  flight_ticket_id uuid [not null, ref: > flight_tickets.id]
+  layover_order int [not null, default: 1]
+  airport varchar(100) [not null]
+  arrival_at timestamptz
+  departure_at timestamptz
+  duration_minutes int
+
+  indexes {
+    (flight_ticket_id, layover_order) [unique]
+  }
+}
+
+Table hotel_vouchers {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, ref: > bookings.id]
+  hotel_name varchar(255) [not null]
+  address text
+  check_in_at timestamptz [not null]
+  check_out_at timestamptz [not null]
+  confirmation_code varchar(100)
+}
+
+// ─── Pagos ───────────────────────────────────────────────────────────────────
+
+Table payment_history {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > users.id]
+  booking_id uuid [not null, ref: > bookings.id]
+  package_id uuid [not null, ref: > packages.id]
+  description varchar(500) [not null]
+  amount decimal(12,2) [not null]
+  currency_id uuid [not null, ref: > currencies.id]
+  status_id int [not null, ref: > payment_statuses.id]
+  payment_reference varchar(255)
+  paid_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+}
+
+// ─── Agrupación visual en dbdiagram.io ───────────────────────────────────────
+
+TableGroup catalogos {
+  currencies
+  payment_statuses
+}
+
+TableGroup usuarios {
+  users
+  user_profiles
+}
+
+TableGroup paquetes {
+  packages
+  package_images
+  package_inclusions
+  package_requirements
+  package_clauses
+  package_itinerary
+  package_reviews
+  package_hotels
+  hotel_amenities
+}
+
+TableGroup reservas {
+  bookings
+  booking_itinerary
+  booking_travelers
+  flight_tickets
+  flight_ticket_layovers
+  hotel_vouchers
+}
+
+TableGroup pagos {
+  payment_history
+}

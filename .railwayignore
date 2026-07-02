@@ -1,0 +1,6 @@
+# Railway ignore (no subir secrets ni artefactos locales)
+.env
+.env.local
+tmp/
+build-errors.log
+.git/

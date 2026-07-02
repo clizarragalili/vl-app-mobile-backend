@@ -1,0 +1,26 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  bin = "./tmp/main"
+  cmd = "go build -o ./tmp/main ./cmd/api"
+  delay = 800
+  exclude_dir = ["tmp", "vendor", "testdata", "deploy", "docs", "bin", ".git", ".idea", ".vscode"]
+  exclude_regex = ["_test\\.go$"]
+  include_ext = ["go", "sql", "toml"]
+  kill_delay = "500ms"
+  poll = true
+  poll_interval = 500
+  send_interrupt = true
+  stop_on_error = false
+
+[log]
+  main_only = false
+  time = true
+
+[misc]
+  clean_on_exit = true
+
+[screen]
+  clear_on_rebuild = true
+  keep_scroll = true

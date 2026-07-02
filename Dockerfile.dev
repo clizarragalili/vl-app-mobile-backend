@@ -1,0 +1,15 @@
+FROM golang:1.25-alpine
+
+WORKDIR /app
+
+RUN apk add --no-cache git ca-certificates
+
+# Hot reload con Air (https://github.com/air-verse/air)
+RUN go install github.com/air-verse/air@latest
+
+COPY go.mod ./
+RUN go mod download
+
+EXPOSE 8080
+
+CMD ["air", "-c", ".air.toml"]
